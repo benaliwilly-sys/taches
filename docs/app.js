@@ -83,7 +83,7 @@ function rappelsEditor(list, getDue) {
     const due = getDue();
     const quick = [[0, "À l'heure"], [5, "5 min"], [15, "15 min"], [30, "30 min"], [60, "1 h"], [120, "2 h"], [1440, "1 jour"], [10080, "1 semaine"]];
     const n = el("input", { class: "fld num", type: "number", min: "1", max: "999", value: "10", inputmode: "numeric" });
-    const unit = el("select", { class: "fld" }, ...[[1, "minutes"], [60, "heures"], [1440, "jours"], [10080, "semaines"]].map(([v, l]) => el("option", { value: v }, l)));
+    const unit = el("select", { class: "fld" }, ...[[1, "min"], [60, "heures"], [1440, "jours"], [10080, "sem."]].map(([v, l]) => el("option", { value: v }, l)));
     const step = k => () => { n.value = Math.max(1, (+n.value || 0) + k); };
     const exact = el("input", { class: "fld", type: "datetime-local", value: due ? localISO(new Date(new Date(due) - 36e5)) : localISO(new Date(Date.now() + 36e5)) });
     return el("div", { class: "rappanel" },
