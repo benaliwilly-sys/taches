@@ -117,3 +117,13 @@ textarea.fld{min-height:70px;resize:vertical}
 .mailf{display:flex;flex-direction:column;gap:10px;text-align:left}
 .mailf input{padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--card,#fff);font-size:16px}
 .linkb{background:none;border:0;color:var(--acc);padding:6px;font-size:14px}
+
+.raps{display:flex;flex-direction:column;gap:6px}
+.rap{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.rap span{font-weight:600}.rap small{color:var(--mute);flex:1}
+.rapx{width:32px;height:32px;border-radius:50%;border:0;background:none;color:var(--mute);font-size:16px}
+.rapadd{padding:12px;border-radius:12px;border:1px dashed var(--acc);background:none;color:var(--acc);font-weight:600}
+.rappanel{border:1px solid var(--acc);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:6px}
+.rapcust{display:flex;gap:6px;align-items:center}
+.rapcust .fld{flex:1;min-width:0}.rapcust .num{max-width:72px;text-align:center}
+.stp{width:40px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:20px;flex:none}

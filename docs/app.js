@@ -58,6 +58,46 @@ function fmtDue(iso) {
 }
 const pad = n => String(n).padStart(2, "0");
 const localISO = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
+/* rappels : [{m: minutes avant l'échéance} | {at: "AAAA-MM-JJTHH:MM"}] */
+const rappelsOf = t => Array.isArray(t.rappels) ? t.rappels : (t.due && t.remind != null && t.remind !== "" ? [{ m: +t.remind }] : []);
+const rapAt = (r, due) => r.at ? new Date(r.at) : (due ? new Date(new Date(due) - r.m * 60e3) : null);
+function rapLabel(r) {
+  if (r.at) return "Le " + fmtDue(r.at);
+  const m = r.m; if (!m) return "À l'heure";
+  const [n, u] = m % 10080 === 0 ? [m / 10080, "semaine"] : m % 1440 === 0 ? [m / 1440, "jour"] : m % 60 === 0 ? [m / 60, "h"] : [m, "min"];
+  return n + " " + u + (u.length > 3 && n > 1 ? "s" : "") + " avant";
+}
+function rappelsEditor(list, getDue) {
+  const box = el("div", { class: "raps" });
+  const draw = () => {
+    const due = getDue(), rows = list.map((r, i) => {
+      const at = rapAt(r, due);
+      return el("div", { class: "rap" }, el("span", {}, "🔔 " + rapLabel(r)), el("small", {}, at ? "→ " + fmtDue(localISO(at)) : "(mets une date)"),
+        el("button", { type: "button", class: "rapx", "aria-label": "Retirer", onclick: () => { list.splice(i, 1); draw(); } }, "✕"));
+    });
+    const add = el("button", { type: "button", class: "rapadd", onclick: () => { add.replaceWith(panel()); } }, "+ Ajouter un rappel");
+    box.replaceChildren(...rows, add);
+  };
+  const push = r => { if (!list.some(x => JSON.stringify(x) === JSON.stringify(r))) list.push(r); list.sort((a, b) => (rapAt(a, getDue()) || 0) - (rapAt(b, getDue()) || 0)); draw(); };
+  const panel = () => {
+    const due = getDue();
+    const quick = [[0, "À l'heure"], [5, "5 min"], [15, "15 min"], [30, "30 min"], [60, "1 h"], [120, "2 h"], [1440, "1 jour"], [10080, "1 semaine"]];
+    const n = el("input", { class: "fld num", type: "number", min: "1", max: "999", value: "10", inputmode: "numeric" });
+    const unit = el("select", { class: "fld" }, ...[[1, "minutes"], [60, "heures"], [1440, "jours"], [10080, "semaines"]].map(([v, l]) => el("option", { value: v }, l)));
+    const step = k => () => { n.value = Math.max(1, (+n.value || 0) + k); };
+    const exact = el("input", { class: "fld", type: "datetime-local", value: due ? localISO(new Date(new Date(due) - 36e5)) : localISO(new Date(Date.now() + 36e5)) });
+    return el("div", { class: "rappanel" },
+      due ? el("div", {}, el("label", {}, "Avant l'échéance"), el("div", { class: "chips" }, ...quick.map(([m, l]) => el("button", { type: "button", class: "chip", onclick: () => push({ m }) }, l))),
+        el("label", {}, "Ou précisément"),
+        el("div", { class: "rapcust" }, el("button", { type: "button", class: "stp", onclick: step(-1) }, "−"), n, el("button", { type: "button", class: "stp", onclick: step(1) }, "+"), unit,
+          el("button", { type: "button", class: "chip on", onclick: () => push({ m: Math.max(1, +n.value || 1) * +unit.value }) }, "OK"))) : el("p", { class: "note" }, "Mets une date dans « Quand ? » pour les rappels « avant ». Sinon, choisis un moment exact :"),
+      el("label", {}, "À un moment exact"),
+      el("div", { class: "rapcust" }, exact, el("button", { type: "button", class: "chip on", onclick: () => exact.value && push({ at: exact.value }) }, "OK")),
+      el("button", { type: "button", class: "linkb", onclick: draw }, "Fermer"));
+  };
+  draw(); box.redraw = draw;
+  return box;
+}
 function presetDate(k) {
   const d = new Date();
   if (k === "today") d.setHours(Math.max(d.getHours() + 1, 18), 0, 0, 0);
@@ -274,22 +314,23 @@ function aiPrompt(t) {
 
 function openTask(t, presetTitle = "") {
   const isNew = !t;
-  const d = t ? { ...t } : { title: presetTitle, note: "", assignee: filter !== "all" ? filter : (me()?.id || people[0]?.id || ""), due: "", remind: 15, status: "todo" };
+  const d = t ? { ...t } : { title: presetTitle, note: "", assignee: filter !== "all" ? filter : (me()?.id || people[0]?.id || ""), due: localISO(new Date()), rappels: [], status: "todo" };
   const title = el("input", { class: "fld", value: d.title || "", placeholder: "Quoi faire ?" });
   const note = el("textarea", { class: "fld", placeholder: "Détails (facultatif)" }); note.value = d.note || "";
   const due = el("input", { class: "fld", type: "datetime-local", value: d.due || "" });
   const chipsBox = el("div", { class: "chips" });
-  const presets = [["none", "Sans date"], ["today", "Ce soir"], ["tomorrow", "Demain 9h"], ["monday", "Lundi 9h"]];
-  const drawChips = () => chipsBox.replaceChildren(...presets.map(([k, l]) => el("button", { type: "button", class: "chip" + ((k === "none" && !due.value) ? " on" : ""), onclick: () => { due.value = k === "none" ? "" : presetDate(k); drawChips(); } }, l)));
-  due.addEventListener("change", drawChips); drawChips();
-  const remind = el("select", { class: "fld" }, ...[[0, "À l'heure"], [15, "15 min avant"], [60, "1 h avant"], [1440, "1 jour avant"]].map(([v, l]) => { const o = el("option", { value: v }, l); if (+d.remind === v) o.selected = true; return o; }));
+  const presets = [["now", "Maintenant"], ["today", "Ce soir"], ["tomorrow", "Demain 9h"], ["monday", "Lundi 9h"], ["none", "Sans date"]];
+  const drawChips = () => chipsBox.replaceChildren(...presets.map(([k, l]) => el("button", { type: "button", class: "chip" + ((k === "none" && !due.value) ? " on" : ""), onclick: () => { due.value = k === "none" ? "" : k === "now" ? localISO(new Date()) : presetDate(k); drawChips(); raps.redraw(); } }, l)));
+  due.addEventListener("change", () => { drawChips(); raps.redraw(); });
+  const rlist = rappelsOf(d).map(r => ({ ...r }));
+  const raps = rappelsEditor(rlist, () => due.value); drawChips();
   const picker = personPicker(d.assignee, id => { d.assignee = id; });
 
   const save = el("button", { class: "btn pri", onclick: async () => {
     const v = title.value.trim(); if (!v) { title.focus(); return; }
     save.disabled = true;
     const prev = t?.assignee, id = t?.id || rid(12);
-    const nt = { title: v, note: note.value.trim(), assignee: d.assignee || "", due: due.value || "", remind: +remind.value,
+    const nt = { title: v, note: note.value.trim(), assignee: d.assignee || "", due: due.value || "", rappels: rlist, remind: rlist.find(r => r.m != null)?.m ?? null,
       status: t?.status || "todo", by: t?.by || me()?.id || "", createdAt: t?.createdAt || Date.now(), result: t?.result || "", doneAt: t?.doneAt || 0 };
     try { await setDoc(D(P("tasks", id)), nt); } catch (e) { toast("Pas enregistré (" + (e.code || "") + ")"); save.disabled = false; return; }
     closeSheet();
@@ -298,7 +339,7 @@ function openTask(t, presetTitle = "") {
   } }, isNew ? "Ajouter" : "Enregistrer");
 
   const kids = [el("h2", {}, isNew ? "Nouvelle tâche" : "Tâche"), title, el("label", {}, "Pour qui ?"), picker,
-    el("label", {}, "Quand ?"), chipsBox, el("div", { style: "height:8px" }), due, el("label", {}, "Rappel"), remind, el("label", {}, "Détails"), note];
+    el("label", {}, "Quand ?"), chipsBox, el("div", { style: "height:8px" }), due, el("label", {}, "Rappels"), raps, el("label", {}, "Détails"), note];
 
   if (t) {
     const p = byId(t.assignee);
@@ -463,7 +504,7 @@ function calButtons(t) {
 function saveIcs(t, s, e, det) {
   const esc = x => String(x).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
   const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Taches//FR", "BEGIN:VEVENT", "UID:" + t.id + "@taches", "DTSTAMP:" + utc(new Date()), "DTSTART:" + utc(s), "DTEND:" + utc(e),
-    "SUMMARY:" + esc(t.title), "DESCRIPTION:" + esc(det), "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + esc(t.title), "TRIGGER:-PT" + (t.remind || 0) + "M", "END:VALARM", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+    "SUMMARY:" + esc(t.title), "DESCRIPTION:" + esc(det), ...(rappelsOf(t).length ? rappelsOf(t) : [{ m: 0 }]).flatMap(r => ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + esc(t.title), r.at ? "TRIGGER;VALUE=DATE-TIME:" + utc(new Date(r.at)) : "TRIGGER:-PT" + (r.m || 0) + "M", "END:VALARM"]), "END:VEVENT", "END:VCALENDAR"].join("\r\n");
   const a = el("a", { href: URL.createObjectURL(new Blob([ics], { type: "text/calendar" })), download: "tache.ics" });
   document.body.append(a); a.click(); a.remove();
 }
@@ -473,11 +514,14 @@ function remindTick() {
   const m = me(); if (!m) return;
   const now = Date.now();
   for (const t of tasks) {
-    if (t.assignee !== m.id || t.status === "done" || !t.due) continue;
-    const at = new Date(t.due) - (t.remind || 0) * 60e3, key = "rem_" + t.id + "_" + t.due;
-    if (now >= at && now - at < 6 * 3600e3) {
-      let seen = false; try { seen = localStorage.getItem(key); } catch (e) {}
-      if (!seen) { try { localStorage.setItem(key, "1"); } catch (e) {} toast("⏰ " + t.title + " – " + fmtDue(t.due)); sysNotify("⏰ Rappel", t.title); }
+    if (t.assignee !== m.id || t.status === "done") continue;
+    for (const r of rappelsOf(t)) {
+      const d = rapAt(r, t.due); if (!d) continue;
+      const at = +d, key = "rem_" + t.id + "_" + at;
+      if (now >= at && now - at < 6 * 3600e3) {
+        let seen = false; try { seen = localStorage.getItem(key); } catch (e) {}
+        if (!seen) { try { localStorage.setItem(key, "1"); } catch (e) {} toast("⏰ " + t.title + (t.due ? " – " + fmtDue(t.due) : "")); sysNotify("⏰ Rappel", t.title); }
+      }
     }
   }
 }

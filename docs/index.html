@@ -8,11 +8,11 @@
 <title>Tâches</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="app.css?v=5">
+<link rel="stylesheet" href="app.css?v=9">
 </head>
 <body>
 
-<div id="boot" style="text-align:center;margin-top:30vh;color:#888;font:16px system-ui">Chargement… <small style="opacity:.5">v8</small></div>
+<div id="boot" style="text-align:center;margin-top:30vh;color:#888;font:16px system-ui">Chargement… <small style="opacity:.5">v9</small></div>
 <section id="loginView" class="login hidden">
   <button class="lgclose" id="lgClose" aria-label="Fermer">✕</button>
   <div class="logo">✓</div>
@@ -53,6 +53,6 @@ window.addEventListener("unhandledrejection",function(e){show("Erreur : "+(e.rea
 setTimeout(function(){if(b()&&!window.__appStarted)show("Le programme ne démarre pas (Chrome "+((navigator.userAgent.match(/Chrome\/(\d+)/)||[])[1]||"?")+"). Envoie une capture à Claude.")},10000);
 })();
 </script>
-<script type="module" src="app.js?v=8"></script>
+<script type="module" src="app.js?v=9"></script>
 </body>
 </html>
