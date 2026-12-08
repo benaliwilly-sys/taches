@@ -98,10 +98,11 @@ $("#lgForgot").onclick = async () => {
   catch (e) { $("#loginMsg").textContent = errMsg(e); }
 };
 const errMsg = e => ({ "auth/invalid-email": "E-mail invalide.", "auth/weak-password": "Mot de passe trop court (6 caractères min.).", "auth/too-many-requests": "Trop d'essais, réessaie dans quelques minutes.", "auth/operation-not-allowed": "Connexion par e-mail pas encore activée.", "auth/network-request-failed": "Pas de connexion internet." }[e.code] || "Erreur : " + (e.code || e.message));
-getRedirectResult(auth).catch(() => {});
+getRedirectResult(auth).catch(e => { const m = $("#loginMsg"); if (m && e.code !== "auth/no-auth-event") m.textContent = "Google n'a pas marché ici : utilise ton e-mail."; });
+setTimeout(() => { if (!U) { $("#boot")?.remove(); $("#loginView").classList.remove("hidden"); } }, 6000);
 
 onAuthStateChanged(auth, async user => {
-  U = user;
+  U = user; $("#boot")?.remove();
   unsubs.forEach(f => f()); unsubs = [];
   if (!user) { $("#appView").classList.add("hidden"); $("#loginView").classList.remove("hidden"); return; }
   $("#loginView").classList.add("hidden"); $("#appView").classList.remove("hidden");
