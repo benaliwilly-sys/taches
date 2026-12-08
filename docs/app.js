@@ -1,10 +1,10 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updateProfile, signInAnonymously, linkWithCredential, linkWithPopup, linkWithRedirect, EmailAuthProvider, signInWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserPopupRedirectResolver, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updateProfile, signInAnonymously, linkWithCredential, linkWithPopup, EmailAuthProvider, signInWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, doc, collection, setDoc, updateDoc, deleteDoc, getDoc, onSnapshot, arrayUnion } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, MCP_BASE, APP_URL } from "./config.js";
 
 const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
+const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
 const fs = getFirestore(app);
 
 const COLORS = ["#0f7b6c","#c2410c","#2563eb","#9333ea","#db2777","#ca8a04","#0891b2","#4d7c0f"];
@@ -67,7 +67,7 @@ function presetDate(k) {
 
 /* ---------- connexion ---------- */
 let pendingName = "";
-if (document.referrer.startsWith("android-app://")) sessionStorage.setItem("apk", "1");
+if (document.referrer.startsWith("android-app://") || location.search.includes("src=apk")) sessionStorage.setItem("apk", "1");
 const inApk = () => sessionStorage.getItem("apk") === "1";
 const myName = () => (U.isAnonymous && !pendingName ? "Moi" : U.displayName || pendingName || (U.email || "Moi").split("@")[0]).split(" ")[0];
 const showLogin = on => { $("#loginView").classList.toggle("hidden", !on); if (on) $("#loginMsg").textContent = ""; };
@@ -81,16 +81,15 @@ async function afterLink(name) {
   toast("Connecté·e ✓ Tes tâches sont gardées.");
 }
 const refreshLoginBtn = () => $("#loginBtn").classList.toggle("hidden", !(U && U.isAnonymous));
-$("#googleBtn").onclick = async () => {
-  const prov = new GoogleAuthProvider(), anon = U && U.isAnonymous;
-  if (inApk()) return anon ? linkWithRedirect(U, prov) : signInWithRedirect(auth, prov);
-  try { if (anon) { await linkWithPopup(U, prov); await afterLink(); } else await signInWithPopup(auth, prov); }
+if (inApk()) { $("#googleBtn").remove(); document.querySelector(".or")?.remove(); }
+$("#googleBtn")?.addEventListener("click", async () => {
+  const prov = new GoogleAuthProvider(), R = browserPopupRedirectResolver;
+  try { if (U && U.isAnonymous) { await linkWithPopup(U, prov, R); await afterLink(); } else { await signInWithPopup(auth, prov, R); showLogin(false); } }
   catch (e) {
     if (e.code === "auth/credential-already-in-use") { const c = GoogleAuthProvider.credentialFromError(e); if (c) { await signInWithCredential(auth, c); showLogin(false); } }
-    else if (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment") { anon ? await linkWithRedirect(U, prov) : await signInWithRedirect(auth, prov); }
-    else if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") $("#loginMsg").textContent = "Connexion Google impossible ici : utilise ton e-mail.";
+    else if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") $("#loginMsg").textContent = "Google ne marche pas ici : utilise ton e-mail.";
   }
-};
+});
 $("#mailForm").onsubmit = async ev => {
   ev.preventDefault();
   const mail = $("#lgMail").value.trim(), pass = $("#lgPass").value, msg = $("#loginMsg");
@@ -118,10 +117,8 @@ $("#lgForgot").onclick = async () => {
   catch (e) { $("#loginMsg").textContent = errMsg(e); }
 };
 const errMsg = e => ({ "auth/invalid-email": "E-mail invalide.", "auth/weak-password": "Mot de passe trop court (6 caractères min.).", "auth/too-many-requests": "Trop d'essais, réessaie dans quelques minutes.", "auth/operation-not-allowed": "Connexion par e-mail pas encore activée.", "auth/network-request-failed": "Pas de connexion internet." }[e.code] || "Erreur : " + (e.code || e.message));
-getRedirectResult(auth).then(r => { if (r && r.operationType === "link") afterLink(); }).catch(async e => {
-  if (e.code === "auth/credential-already-in-use") { const c = GoogleAuthProvider.credentialFromError(e); if (c) return signInWithCredential(auth, c); }
-  if (e.code !== "auth/no-auth-event") toast("Google n'a pas marché ici : connecte-toi avec ton e-mail.");
-});
+let authSeen = false;
+setTimeout(() => { if (!authSeen) { const b = $("#boot"); if (b) b.textContent = "Démarrage…"; signInAnonymously(auth).catch(e => { if (b) { b.innerHTML = ""; b.append("Impossible de démarrer (" + (e.code || e.message) + "). ", Object.assign(document.createElement("button"), { textContent: "Réessayer", className: "lgbtn", onclick: () => location.reload() })); } }); } }, 7000);
 async function startAnon() {
   try { await signInAnonymously(auth); }
   catch (e) {
@@ -132,7 +129,7 @@ async function startAnon() {
 }
 
 onAuthStateChanged(auth, async user => {
-  U = user;
+  U = user; authSeen = true;
   unsubs.forEach(f => f()); unsubs = [];
   if (!user) { $("#appView").classList.add("hidden"); startAnon(); return; }
   $("#boot")?.remove(); refreshLoginBtn(); $("#appView").classList.remove("hidden");

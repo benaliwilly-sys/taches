@@ -1,5 +1,5 @@
 <resources>
     <string name="app_name">Tâches</string>
-    <string name="start_url">https://benaliwilly-sys.github.io/taches/</string>
+    <string name="start_url">https://benaliwilly-sys.github.io/taches/?src=apk</string>
     <string name="asset_statements">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://benaliwilly-sys.github.io\"}}]</string>
 </resources>
