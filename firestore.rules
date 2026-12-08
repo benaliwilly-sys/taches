@@ -1,0 +1,53 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function member(eid) {
+      return signedIn() && exists(/databases/$(database)/documents/espaces/$(eid)/acces/$(request.auth.uid));
+    }
+    function isOwner(eid) {
+      return signedIn() && get(/databases/$(database)/documents/espaces/$(eid)).data.owner == request.auth.uid;
+    }
+
+    // Profil privé de chaque utilisateur (liste de ses espaces, jetons de notification)
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /espaces/{eid} {
+      allow read: if member(eid);
+      allow create: if signedIn() && request.resource.data.owner == request.auth.uid;
+      allow update, delete: if isOwner(eid);
+
+      // Qui a accès à l'espace. On entre soit en créateur, soit avec un code d'invitation valide.
+      match /acces/{uid} {
+        allow read: if member(eid);
+        allow create: if signedIn() && request.auth.uid == uid && (
+          get(/databases/$(database)/documents/espaces/$(eid)).data.owner == uid ||
+          exists(/databases/$(database)/documents/espaces/$(eid)/invites/$(request.resource.data.code))
+        );
+        allow delete: if isOwner(eid) || (signedIn() && request.auth.uid == uid);
+      }
+
+      // Codes d'invitation : lisibles seulement si on connaît le code exact (get), jamais listés
+      match /invites/{code} {
+        allow get: if signedIn();
+        allow list: if false;
+        allow create, delete: if member(eid);
+      }
+
+      match /membres/{mid} { allow read, write: if member(eid); }
+      match /tasks/{tid}   { allow read, write: if member(eid); }
+      match /notifs/{nid}  { allow read, write: if member(eid); }
+    }
+
+    // Jetons de connexion IA (connecteur Claude / ChatGPT) : créés par un membre,
+    // lus seulement par le serveur du connecteur (compte de service, hors règles).
+    match /jetons_ia/{token} {
+      allow create: if signedIn() && member(request.resource.data.eid);
+      allow delete: if signedIn() && resource.data.by == request.auth.uid;
+      allow read, update: if false;
+    }
+  }
+}
