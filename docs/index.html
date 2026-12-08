@@ -12,7 +12,7 @@
 </head>
 <body>
 
-<div id="boot" style="text-align:center;margin-top:30vh;color:#888;font:16px system-ui">Chargement… <small style="opacity:.5">v9</small></div>
+<div id="boot" style="text-align:center;margin-top:30vh;color:#888;font:16px system-ui">Chargement… <small style="opacity:.5">v10</small></div>
 <section id="loginView" class="login hidden">
   <button class="lgclose" id="lgClose" aria-label="Fermer">✕</button>
   <div class="logo">✓</div>
@@ -48,11 +48,11 @@
 <script>
 (function(){var b=function(){return document.getElementById("boot")};
 function show(m){var x=b();if(x)x.innerHTML+= "<div style='font-size:13px;margin:10px 20px;color:#e88'>"+String(m).replace(/</g,"&lt;")+"</div>";}
-window.addEventListener("error",function(e){show("Erreur : "+(e.message||e.type)+" "+(e.filename||(e.target&&e.target.src)||"")+":"+(e.lineno||""))},true);
-window.addEventListener("unhandledrejection",function(e){show("Erreur : "+(e.reason&&(e.reason.code||e.reason.message)||e.reason))});
+window.addEventListener("error",function(e){var er=e.error;show("Erreur : "+(e.message||e.type)+" | "+(er&&(er.name+" "+er.message+" "+(er.code||"")+" "+String(er.stack||"").split("\n").slice(0,3).join(" / "))||String(er))+" | "+(e.filename||(e.target&&e.target.src)||"")+":"+(e.lineno||"")+":"+(e.colno||""))},true);
+window.addEventListener("unhandledrejection",function(e){var r=e.reason;show("Erreur promesse : "+(r&&(r.name+" "+r.message+" "+(r.code||"")+" "+String(r.stack||"").split("\n").slice(0,3).join(" / "))||String(r)))});
 setTimeout(function(){if(b()&&!window.__appStarted)show("Le programme ne démarre pas (Chrome "+((navigator.userAgent.match(/Chrome\/(\d+)/)||[])[1]||"?")+"). Envoie une capture à Claude.")},10000);
 })();
 </script>
-<script type="module" src="app.js?v=9"></script>
+<script type="module" src="app.js?v=10"></script>
 </body>
 </html>
