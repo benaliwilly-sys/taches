@@ -45,6 +45,14 @@
 <div class="ov" id="ov"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" role="status"></div>
 
-<script type="module" src="app.js?v=5"></script>
+<script>
+(function(){var b=function(){return document.getElementById("boot")};
+function show(m){var x=b();if(x)x.innerHTML+= "<div style='font-size:13px;margin:10px 20px;color:#e88'>"+String(m).replace(/</g,"&lt;")+"</div>";}
+window.addEventListener("error",function(e){show("Erreur : "+(e.message||e.type)+" "+(e.filename||(e.target&&e.target.src)||"")+":"+(e.lineno||""))},true);
+window.addEventListener("unhandledrejection",function(e){show("Erreur : "+(e.reason&&(e.reason.code||e.reason.message)||e.reason))});
+setTimeout(function(){if(b()&&!window.__appStarted)show("Le programme ne démarre pas (Chrome "+((navigator.userAgent.match(/Chrome\/(\d+)/)||[])[1]||"?")+"). Envoie une capture à Claude.")},10000);
+})();
+</script>
+<script type="module" src="app.js?v=6"></script>
 </body>
 </html>
