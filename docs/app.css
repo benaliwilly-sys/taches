@@ -98,7 +98,11 @@ textarea.fld{min-height:70px;resize:vertical}
 .toast.show{display:block;animation:up .2s}
 
 
-.login{max-width:420px;margin:12vh auto 0;padding:24px;text-align:center}
+.login{position:fixed;inset:0;z-index:50;background:var(--bg);overflow:auto;padding:60px 24px 24px;text-align:center}
+.login>*{max-width:420px;margin-left:auto;margin-right:auto}
+.lgclose{position:absolute;top:14px;right:14px;width:44px;height:44px;border-radius:50%;background:var(--card);border:1px solid var(--line);font-size:18px}
+.lgbtn{padding:10px 14px;border-radius:22px;background:var(--acc);color:#fff;border:0;font-weight:600;font-size:14px;margin-right:8px}
+.hidden.lgbtn{display:none}
 .login .logo{width:84px;height:84px;border-radius:24px;background:var(--acc);color:#fff;font-size:44px;display:grid;place-items:center;margin:0 auto 18px}
 .login h1{font-size:28px;margin-bottom:8px}
 .login p{color:var(--mute);margin-bottom:26px}

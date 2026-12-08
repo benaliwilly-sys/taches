@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updateProfile } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updateProfile, signInAnonymously, linkWithCredential, linkWithPopup, linkWithRedirect, EmailAuthProvider, signInWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, doc, collection, setDoc, updateDoc, deleteDoc, getDoc, onSnapshot, arrayUnion } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, MCP_BASE, APP_URL } from "./config.js";
 
@@ -69,13 +69,25 @@ function presetDate(k) {
 let pendingName = "";
 if (document.referrer.startsWith("android-app://")) sessionStorage.setItem("apk", "1");
 const inApk = () => sessionStorage.getItem("apk") === "1";
-const myName = () => (U.displayName || pendingName || (U.email || "Moi").split("@")[0]).split(" ")[0];
+const myName = () => (U.isAnonymous && !pendingName ? "Moi" : U.displayName || pendingName || (U.email || "Moi").split("@")[0]).split(" ")[0];
+const showLogin = on => { $("#loginView").classList.toggle("hidden", !on); if (on) $("#loginMsg").textContent = ""; };
+$("#loginBtn").onclick = () => showLogin(true);
+$("#lgClose").onclick = () => showLogin(false);
+async function afterLink(name) {
+  showLogin(false); refreshLoginBtn();
+  const n = (name || U.displayName || (U.email || "").split("@")[0] || "Moi").split(" ")[0];
+  if (name) await updateProfile(U, { displayName: name }).catch(() => {});
+  if (EID) await updateDoc(D("espaces/" + EID + "/membres/u_" + U.uid), { name: n, email: U.email || "" }).catch(() => {});
+  toast("Connecté·e ✓ Tes tâches sont gardées.");
+}
+const refreshLoginBtn = () => $("#loginBtn").classList.toggle("hidden", !(U && U.isAnonymous));
 $("#googleBtn").onclick = async () => {
-  const prov = new GoogleAuthProvider();
-  if (inApk()) return signInWithRedirect(auth, prov);
-  try { await signInWithPopup(auth, prov); }
+  const prov = new GoogleAuthProvider(), anon = U && U.isAnonymous;
+  if (inApk()) return anon ? linkWithRedirect(U, prov) : signInWithRedirect(auth, prov);
+  try { if (anon) { await linkWithPopup(U, prov); await afterLink(); } else await signInWithPopup(auth, prov); }
   catch (e) {
-    if (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment") { await signInWithRedirect(auth, prov); }
+    if (e.code === "auth/credential-already-in-use") { const c = GoogleAuthProvider.credentialFromError(e); if (c) { await signInWithCredential(auth, c); showLogin(false); } }
+    else if (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment") { anon ? await linkWithRedirect(U, prov) : await signInWithRedirect(auth, prov); }
     else if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") $("#loginMsg").textContent = "Connexion Google impossible ici : utilise ton e-mail.";
   }
 };
@@ -84,11 +96,19 @@ $("#mailForm").onsubmit = async ev => {
   const mail = $("#lgMail").value.trim(), pass = $("#lgPass").value, msg = $("#loginMsg");
   pendingName = $("#lgName").value.trim();
   msg.textContent = "Connexion…";
-  try { await signInWithEmailAndPassword(auth, mail, pass); return; }
+  if (U && U.isAnonymous) {
+    try { await linkWithCredential(U, EmailAuthProvider.credential(mail, pass)); await afterLink(pendingName); return; }
+    catch (e) { if (e.code !== "auth/email-already-in-use" && e.code !== "auth/credential-already-in-use") { msg.textContent = errMsg(e); return; } }
+    try { await signInWithEmailAndPassword(auth, mail, pass); showLogin(false); }
+    catch (e) { msg.textContent = ["auth/invalid-credential", "auth/wrong-password", "auth/invalid-login-credentials"].includes(e.code) ? "Ce compte existe déjà : mot de passe incorrect." : errMsg(e); }
+    return;
+  }
+  try { await signInWithEmailAndPassword(auth, mail, pass); showLogin(false); return; }
   catch (e) { if (!["auth/invalid-credential", "auth/user-not-found", "auth/invalid-login-credentials"].includes(e.code)) { msg.textContent = errMsg(e); return; } }
   try {
     const c = await createUserWithEmailAndPassword(auth, mail, pass);
     if (pendingName) await updateProfile(c.user, { displayName: pendingName });
+    showLogin(false);
   } catch (e) { msg.textContent = e.code === "auth/email-already-in-use" ? "Mot de passe incorrect." : errMsg(e); }
 };
 $("#lgForgot").onclick = async () => {
@@ -98,14 +118,24 @@ $("#lgForgot").onclick = async () => {
   catch (e) { $("#loginMsg").textContent = errMsg(e); }
 };
 const errMsg = e => ({ "auth/invalid-email": "E-mail invalide.", "auth/weak-password": "Mot de passe trop court (6 caractères min.).", "auth/too-many-requests": "Trop d'essais, réessaie dans quelques minutes.", "auth/operation-not-allowed": "Connexion par e-mail pas encore activée.", "auth/network-request-failed": "Pas de connexion internet." }[e.code] || "Erreur : " + (e.code || e.message));
-getRedirectResult(auth).catch(e => { const m = $("#loginMsg"); if (m && e.code !== "auth/no-auth-event") m.textContent = "Google n'a pas marché ici : utilise ton e-mail."; });
-setTimeout(() => { if (!U) { $("#boot")?.remove(); $("#loginView").classList.remove("hidden"); } }, 6000);
+getRedirectResult(auth).then(r => { if (r && r.operationType === "link") afterLink(); }).catch(async e => {
+  if (e.code === "auth/credential-already-in-use") { const c = GoogleAuthProvider.credentialFromError(e); if (c) return signInWithCredential(auth, c); }
+  if (e.code !== "auth/no-auth-event") toast("Google n'a pas marché ici : connecte-toi avec ton e-mail.");
+});
+async function startAnon() {
+  try { await signInAnonymously(auth); }
+  catch (e) {
+    const b = $("#boot") || document.body.appendChild(Object.assign(document.createElement("div"), { id: "boot" }));
+    b.innerHTML = "";
+    b.append("Impossible de démarrer (" + (e.code || e.message) + "). ", Object.assign(document.createElement("button"), { textContent: "Réessayer", className: "lgbtn", onclick: () => location.reload() }));
+  }
+}
 
 onAuthStateChanged(auth, async user => {
-  U = user; $("#boot")?.remove();
+  U = user;
   unsubs.forEach(f => f()); unsubs = [];
-  if (!user) { $("#appView").classList.add("hidden"); $("#loginView").classList.remove("hidden"); return; }
-  $("#loginView").classList.add("hidden"); $("#appView").classList.remove("hidden");
+  if (!user) { $("#appView").classList.add("hidden"); startAnon(); return; }
+  $("#boot")?.remove(); refreshLoginBtn(); $("#appView").classList.remove("hidden");
   try { await enterEspace(); } catch (e) { console.error(e); toast("Erreur de chargement : " + (e.code || e.message)); }
 });
 
@@ -137,12 +167,12 @@ async function enterEspace() {
 
   // Premier lancement : création de l'espace de l'utilisateur
   if (!udata.espaces || !udata.espaces.length) {
-    const eid = rid(10), first = myName();
-    await setDoc(D("espaces/" + eid), { name: "Équipe de " + first, owner: U.uid, createdAt: Date.now() });
+    const eid = rid(10), first = myName(), ename = U.isAnonymous ? "Mes tâches" : "Équipe de " + first;
+    await setDoc(D("espaces/" + eid), { name: ename, owner: U.uid, createdAt: Date.now() });
     await setDoc(D("espaces/" + eid + "/acces/" + U.uid), { code: "owner", at: Date.now() });
     await setDoc(D("espaces/" + eid + "/membres/u_" + U.uid), { name: first, kind: "humain", role: "principal", email: U.email || "", color: COLORS[0], uid: U.uid, createdAt: Date.now() });
     await setDoc(D("espaces/" + eid + "/membres/ia_claude"), { name: "Claude", kind: "ia", role: "membre", email: "", color: "#6d5dfc", createdAt: Date.now() + 1 });
-    udata = { espaces: [{ id: eid, name: "Équipe de " + first }], last: eid };
+    udata = { espaces: [{ id: eid, name: ename }], last: eid };
     await setDoc(uref, udata, { merge: true });
   }
   openEspace(udata.last && udata.espaces.some(e => e.id === udata.last) ? udata.last : udata.espaces[0].id);
@@ -344,7 +374,7 @@ function openPerson(p, kindNew) {
   if (p && p.role !== "principal" && p.uid !== U.uid) kids.push(row(confirmBtn("Retirer de l'équipe", "Toucher encore pour retirer " + p.name, async () => {
     try { await deleteDoc(D(P("membres", p.id))); if (p.uid) await deleteDoc(D(P("acces", p.uid))).catch(() => {}); if (filter === p.id) filter = "all"; closeSheet(); toast("Retiré"); } catch (e) { toast("Refusé"); }
   })));
-  if (p && p.uid === U.uid) kids.push(row(el("button", { class: "btn", onclick: () => { closeSheet(); signOut(auth); } }, "Se déconnecter")));
+  if (p && p.uid === U.uid && !U.isAnonymous) kids.push(row(el("button", { class: "btn", onclick: () => { closeSheet(); signOut(auth); } }, "Se déconnecter")));
   openSheet(...kids);
 }
 
