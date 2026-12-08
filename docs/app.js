@@ -119,6 +119,7 @@ $("#lgForgot").onclick = async () => {
 };
 const errMsg = e => ({ "auth/invalid-email": "E-mail invalide.", "auth/weak-password": "Mot de passe trop court (6 caractères min.).", "auth/too-many-requests": "Trop d'essais, réessaie dans quelques minutes.", "auth/operation-not-allowed": "Connexion par e-mail pas encore activée.", "auth/network-request-failed": "Pas de connexion internet." }[e.code] || "Erreur : " + (e.code || e.message));
 let authSeen = false;
+setTimeout(() => { const b = $("#boot"); if (b && !U) { b.innerHTML += "<div style='font-size:13px;margin:10px 20px;color:#e88'>Le serveur ne répond pas (étape : " + (authSeen ? "données" : "identification") + "). Envoie une capture à Claude.</div>"; } }, 16000);
 setTimeout(() => { if (!authSeen) { const b = $("#boot"); if (b) b.firstChild && (b.firstChild.textContent = "Démarrage…"); signInAnonymously(auth).catch(e => { if (b) { b.innerHTML = ""; b.append("Impossible de démarrer (" + (e.code || e.message) + "). ", Object.assign(document.createElement("button"), { textContent: "Réessayer", className: "lgbtn", onclick: () => location.reload() })); } }); } }, 7000);
 async function startAnon() {
   try { await signInAnonymously(auth); }
