@@ -108,3 +108,8 @@ textarea.fld{min-height:70px;resize:vertical}
 .ai{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .code{font-family:ui-monospace,monospace;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:13px;overflow-wrap:anywhere;user-select:all}
 .hidden{display:none!important}
+
+.or{margin:22px 0 12px;color:var(--mute);font-size:14px}
+.mailf{display:flex;flex-direction:column;gap:10px;text-align:left}
+.mailf input{padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--card,#fff);font-size:16px}
+.linkb{background:none;border:0;color:var(--acc);padding:6px;font-size:14px}

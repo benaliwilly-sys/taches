@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updateProfile } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, doc, collection, setDoc, updateDoc, deleteDoc, getDoc, onSnapshot, arrayUnion } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, MCP_BASE, APP_URL } from "./config.js";
 
@@ -66,14 +66,38 @@ function presetDate(k) {
 }
 
 /* ---------- connexion ---------- */
+let pendingName = "";
+if (document.referrer.startsWith("android-app://")) sessionStorage.setItem("apk", "1");
+const inApk = () => sessionStorage.getItem("apk") === "1";
+const myName = () => (U.displayName || pendingName || (U.email || "Moi").split("@")[0]).split(" ")[0];
 $("#googleBtn").onclick = async () => {
   const prov = new GoogleAuthProvider();
+  if (inApk()) return signInWithRedirect(auth, prov);
   try { await signInWithPopup(auth, prov); }
   catch (e) {
     if (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment") { await signInWithRedirect(auth, prov); }
-    else if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") $("#loginMsg").textContent = "Connexion impossible : " + (e.code || e.message);
+    else if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") $("#loginMsg").textContent = "Connexion Google impossible ici : utilise ton e-mail.";
   }
 };
+$("#mailForm").onsubmit = async ev => {
+  ev.preventDefault();
+  const mail = $("#lgMail").value.trim(), pass = $("#lgPass").value, msg = $("#loginMsg");
+  pendingName = $("#lgName").value.trim();
+  msg.textContent = "Connexion…";
+  try { await signInWithEmailAndPassword(auth, mail, pass); return; }
+  catch (e) { if (!["auth/invalid-credential", "auth/user-not-found", "auth/invalid-login-credentials"].includes(e.code)) { msg.textContent = errMsg(e); return; } }
+  try {
+    const c = await createUserWithEmailAndPassword(auth, mail, pass);
+    if (pendingName) await updateProfile(c.user, { displayName: pendingName });
+  } catch (e) { msg.textContent = e.code === "auth/email-already-in-use" ? "Mot de passe incorrect." : errMsg(e); }
+};
+$("#lgForgot").onclick = async () => {
+  const mail = $("#lgMail").value.trim();
+  if (!mail) { $("#loginMsg").textContent = "Écris d'abord ton e-mail."; return; }
+  try { await sendPasswordResetEmail(auth, mail); $("#loginMsg").textContent = "E-mail envoyé : suis le lien pour choisir un nouveau mot de passe."; }
+  catch (e) { $("#loginMsg").textContent = errMsg(e); }
+};
+const errMsg = e => ({ "auth/invalid-email": "E-mail invalide.", "auth/weak-password": "Mot de passe trop court (6 caractères min.).", "auth/too-many-requests": "Trop d'essais, réessaie dans quelques minutes.", "auth/operation-not-allowed": "Connexion par e-mail pas encore activée.", "auth/network-request-failed": "Pas de connexion internet." }[e.code] || "Erreur : " + (e.code || e.message));
 getRedirectResult(auth).catch(() => {});
 
 onAuthStateChanged(auth, async user => {
@@ -100,7 +124,7 @@ async function enterEspace() {
       await setDoc(D("espaces/" + jeid + "/acces/" + U.uid), { code, at: Date.now() });
       const esp = (await getDoc(D("espaces/" + jeid))).data();
       await setDoc(D("espaces/" + jeid + "/membres/u_" + U.uid), {
-        name: (U.displayName || "Moi").split(" ")[0], kind: "humain", role: "membre", email: U.email || "",
+        name: myName(), kind: "humain", role: "membre", email: U.email || "",
         color: COLORS[Math.floor(Math.random() * COLORS.length)], uid: U.uid, createdAt: Date.now()
       }, { merge: true });
       udata.espaces = [...(udata.espaces || []).filter(e => e.id !== jeid), { id: jeid, name: esp.name }];
@@ -112,7 +136,7 @@ async function enterEspace() {
 
   // Premier lancement : création de l'espace de l'utilisateur
   if (!udata.espaces || !udata.espaces.length) {
-    const eid = rid(10), first = (U.displayName || "Moi").split(" ")[0];
+    const eid = rid(10), first = myName();
     await setDoc(D("espaces/" + eid), { name: "Équipe de " + first, owner: U.uid, createdAt: Date.now() });
     await setDoc(D("espaces/" + eid + "/acces/" + U.uid), { code: "owner", at: Date.now() });
     await setDoc(D("espaces/" + eid + "/membres/u_" + U.uid), { name: first, kind: "humain", role: "principal", email: U.email || "", color: COLORS[0], uid: U.uid, createdAt: Date.now() });
