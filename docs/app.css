@@ -127,3 +127,5 @@ textarea.fld{min-height:70px;resize:vertical}
 .rapcust{display:flex;gap:6px;align-items:center}
 .rapcust .fld{flex:1;min-width:0}.rapcust .num{max-width:72px;text-align:center}
 .stp{width:40px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:20px;flex:none}
+
+.warnbar{background:#c2410c;color:#fff;padding:10px 14px;font-size:14px;line-height:1.35}

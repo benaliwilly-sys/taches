@@ -1,11 +1,13 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserPopupRedirectResolver, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updateProfile, signInAnonymously, linkWithCredential, linkWithPopup, EmailAuthProvider, signInWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { initializeAuth, inMemoryPersistence, indexedDBLocalPersistence, browserLocalPersistence, browserPopupRedirectResolver, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updateProfile, signInAnonymously, linkWithCredential, linkWithPopup, EmailAuthProvider, signInWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, doc, collection, setDoc, updateDoc, deleteDoc, getDoc, onSnapshot, arrayUnion } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, MCP_BASE, APP_URL } from "./config.js";
 
 window.__appStarted = true;
 const app = initializeApp(firebaseConfig);
-const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
+const storageOK = (() => { try { localStorage.setItem("_t", "1"); localStorage.removeItem("_t"); return !!window.indexedDB; } catch (e) { return false; } })();
+const auth = initializeAuth(app, { persistence: storageOK ? [indexedDBLocalPersistence, browserLocalPersistence] : inMemoryPersistence });
+if (!storageOK) setTimeout(() => { const b = document.createElement("div"); b.className = "warnbar"; b.innerHTML = "⚠️ Ton téléphone empêche l'appli d'enregistrer : tes tâches seront perdues en la fermant. Dans Chrome : ⋮ → Paramètres → Paramètres des sites → <b>Données sur l'appareil</b> → autoriser."; document.body.prepend(b); }, 500);
 const fs = getFirestore(app);
 
 const COLORS = ["#0f7b6c","#c2410c","#2563eb","#9333ea","#db2777","#ca8a04","#0891b2","#4d7c0f"];
@@ -108,8 +110,9 @@ function presetDate(k) {
 
 /* ---------- connexion ---------- */
 let pendingName = "";
-if (document.referrer.startsWith("android-app://") || location.search.includes("src=apk")) sessionStorage.setItem("apk", "1");
-const inApk = () => sessionStorage.getItem("apk") === "1";
+let apkFlag = document.referrer.startsWith("android-app://") || location.search.includes("src=apk");
+try { if (apkFlag) sessionStorage.setItem("apk", "1"); else apkFlag = sessionStorage.getItem("apk") === "1"; } catch (e) {}
+const inApk = () => apkFlag;
 const myName = () => (U.isAnonymous && !pendingName ? "Moi" : U.displayName || pendingName || (U.email || "Moi").split("@")[0]).split(" ")[0];
 const showLogin = on => { $("#loginView").classList.toggle("hidden", !on); if (on) $("#loginMsg").textContent = ""; };
 $("#loginBtn").onclick = () => showLogin(true);
